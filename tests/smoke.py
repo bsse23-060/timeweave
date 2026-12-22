@@ -45,6 +45,13 @@ with sync_playwright() as p:
     data=json.loads(Path(info.value.path()).read_text())
     assert data['results']['exact']['status']=='optimal'
     assert data['results']['exact']['penalty']>=1
+    page.locator('#import-file').set_input_files({'name':'saved.json','mimeType':'application/json','buffer':json.dumps(data).encode()})
+    expect(page.locator('#import-status')).to_contain_text('Imported and recomputed')
+    expect(page.locator('#scenario')).to_have_value('custom')
+    expect(page.get_by_role('button',name='Algorithms Friday 15:00')).to_be_visible()
+    page.locator('#import-file').set_input_files({'name':'broken.json','mimeType':'application/json','buffer':b'{}'})
+    expect(page.locator('#import-status')).to_contain_text('Expected a problem')
+    expect(page.get_by_role('button',name='Algorithms Friday 15:00')).to_be_visible()
     mobile=browser.new_page(viewport={'width':390,'height':844},is_mobile=True)
     mobile.goto(args.url)
     expect(mobile.locator('#status')).to_contain_text('Optimal schedule')

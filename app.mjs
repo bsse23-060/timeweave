@@ -1,13 +1,13 @@
-import {DAYS,TIMES,slotName,scenarios,exact,greedy,audit,explain} from './src/solver.mjs';
+import {DAYS,TIMES,slotName,scenarios,exact,greedy,audit,explain,parseProblem} from './src/solver.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 const options=(select,pairs,selected)=>{select.replaceChildren(...pairs.map(([v,t])=>{const o=el('option',t);o.value=v;return o}));if(selected!==undefined)select.value=selected};
 const slotPairs=Array.from({length:20},(_,s)=>[String(s),slotName(s)]);
-let draft,problem,results,mode='exact',selected,base;
+let draft,problem,results,mode='exact',selected,base,custom;
 const colors=[['#267a6b','#dff4e9'],['#976018','#fff0d4'],['#5c4bb2','#e9e3ff'],['#a34165','#fce3ed'],['#346eaa','#e1f0ff']];
 function load(){
- base=scenarios[$('scenario').value];draft=structuredClone(base);draft.blocked=[];
- $('scenario-note').textContent=base.note;options($('closed'),[['','None'],...slotPairs],'');
+ base=$('scenario').value==='custom'?custom:scenarios[$('scenario').value];draft=structuredClone(base);draft.blocked??=[];
+ $('scenario-note').textContent=base.note;options($('closed'),[['','None'],...slotPairs,...(draft.blocked.length>1?[['multiple','Keep '+draft.blocked.length+' imported closures']]:[])],draft.blocked.length>1?'multiple':draft.blocked.length?String(draft.blocked[0]):'');
  options($('course'),draft.courses.map(c=>[c.id,c.title]));selected=draft.courses[0].id;
  $('rooms').replaceChildren(...draft.rooms.map(r=>{const l=el('label',r.label,'room-line'),n=el('input');n.type='number';n.min=1;n.max=999;n.value=r.capacity;n.setAttribute('aria-label',r.label+' capacity');n.addEventListener('change',()=>{r.capacity=Number(n.value);dirty()});l.append(n);return l}));
  editor();run();
@@ -48,8 +48,19 @@ function inspect(){
 options($('scenario'),Object.entries(scenarios).map(([k,v])=>[k,v.name]),'campus');
 $('scenario').addEventListener('change',load);$('reset').addEventListener('click',load);
 $('course').addEventListener('change',editor);$('budget').addEventListener('change',dirty);
-$('closed').addEventListener('change',()=>{draft.blocked=$('closed').value===''?[]:[Number($('closed').value)];dirty()});
+$('closed').addEventListener('change',()=>{draft.blocked=$('closed').value==='multiple'?[...base.blocked]:$('closed').value===''?[]:[Number($('closed').value)];dirty()});
 $('lock').addEventListener('change',()=>{const c=draft.courses.find(c=>c.id===$('course').value);c.allowed=$('lock').value===''?[...base.courses.find(x=>x.id===c.id).allowed]:[Number($('lock').value)];dirty()});
 $('solve').addEventListener('click',run);for(const m of ['exact','greedy'])$(m+'-tab').addEventListener('click',()=>{mode=m;draw()});
 $('export').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({problem,results},null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='timeweave-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+$('import-file').addEventListener('change',async()=>{
+ const file=$('import-file').files[0];if(!file)return;
+ try{
+  if(file.size>128000)throw Error('Choose a JSON file under 128 KB.');
+  custom=parseProblem(await file.text());
+  options($('scenario'),[...Object.entries(scenarios).map(([k,v])=>[k,v.name]),['custom',custom.name]],'custom');
+  load();
+  $('import-status').textContent='Imported and recomputed locally.';
+ }catch(e){$('import-status').textContent=e.message}
+ finally{$('import-file').value=''}
+});
 load();

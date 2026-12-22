@@ -15,6 +15,23 @@ export function validate(p){
  const slots=a=>Array.isArray(a)&&a.every(s=>Number.isInteger(s)&&s>=0&&s<20);
  if(!p.rooms.every(r=>Number.isInteger(r.capacity)&&r.capacity>0)||!p.courses.every(c=>Number.isInteger(c.size)&&c.size>0&&c.teacher&&c.cohort&&slots(c.allowed)&&slots(c.preferred))||!slots(p.blocked||[]))throw Error('Invalid constraints.');
 }
+// Imported problem files are untrusted. Ignore any previous results and normalize
+// only the fields used by the scheduling model.
+export function parseProblem(text){
+ if(typeof text!=='string'||text.length>128000)throw Error('Choose a JSON file under 128 KB.');
+ let value;
+ try{value=JSON.parse(text)}catch{throw Error('Invalid JSON.')}
+ const p=value?.problem??value;
+ if(!p||!Array.isArray(p.rooms)||!Array.isArray(p.courses)||p.rooms.length>8||p.courses.length>15)throw Error('Expected a problem with rooms and courses.');
+ const label=(s,max=100)=>typeof s==='string'&&s.trim().length>0&&s.length<=max;
+ const id=s=>label(s,32)&&/^[A-Za-z0-9_-]+$/.test(s);
+ const room=r=>r&&id(r.id)&&label(r.label)&&Number.isInteger(r.capacity)&&r.capacity>0&&r.capacity<=999;
+ const course=c=>c&&id(c.id)&&label(c.title)&&label(c.teacher)&&label(c.cohort)&&Number.isInteger(c.size)&&c.size>0&&c.size<=999&&Array.isArray(c.allowed)&&Array.isArray(c.preferred)&&c.allowed.length<=20&&c.preferred.length<=20;
+ if(!p.rooms.every(room)||!p.courses.every(course)||!Array.isArray(p.blocked??[])||(p.blocked??[]).length>20)throw Error('Invalid room, session or slot fields.');
+ const result={name:label(p.name)?p.name:'Imported timetable',note:'Local JSON problem. Imported results are ignored and recomputed.',rooms:p.rooms.map(({id,label,capacity})=>({id,label,capacity})),courses:p.courses.map(({id,title,teacher,cohort,size,allowed,preferred})=>({id,title,teacher,cohort,size,allowed:[...new Set(allowed)],preferred:[...new Set(preferred)]})),blocked:[...new Set(p.blocked??[])]};
+ validate(result);
+ return result;
+}
 export function conflicts(c,a,d,b){return a.slot!==b.slot?[]:[a.room===b.room?'Room overlap':null,c.teacher===d.teacher?'Instructor overlap':null,c.cohort===d.cohort?'Cohort overlap':null].filter(Boolean)}
 function setup(p){validate(p);return {by:Object.fromEntries(p.courses.map(c=>[c.id,c])),dom:Object.fromEntries(p.courses.map(c=>[c.id,[...new Set(c.allowed)].filter(s=>!p.blocked?.includes(s)).flatMap(slot=>p.rooms.filter(r=>r.capacity>=c.size).map(r=>({course:c.id,slot,room:r.id,cost:c.preferred.includes(slot)?0:1}))).sort((a,b)=>a.cost-b.cost||a.slot-b.slot||a.room.localeCompare(b.room))]))}}
 const compatible=(a,assigned,by)=>assigned.every(b=>!conflicts(by[a.course],a,by[b.course],b).length);

@@ -15,6 +15,7 @@ Run `python -m http.server 4178 --bind 127.0.0.1` from the repository root and o
 - Run both solvers, toggle result calendars, and inspect assignments or rejection reasons.
 - Set the exact search budget to one state to observe the distinction between an unknown outcome and a proven infeasible problem.
 - Export the current solved problem and both results as JSON. Unsaved edits are not exported.
+- Import an exported JSON file or its problem object to solve a custom timetable with up to 15 sessions and eight rooms. Invalid files leave the current timetable intact. Saved results are ignored; both solvers recompute from the imported constraints. Files never leave the browser.
 
 ## Model
 
@@ -41,10 +42,10 @@ A search node is an entered recursive state. A candidate check is a test against
 
 ## Verify
 
-- `npm test` — seven tests: known optimum, greedy trap, infeasible clash, budget distinction, hard constraints, audit, plus 50 seeded tiny instances independently checked by exhaustive enumeration.
+- `npm test` — nine tests: known optimum, greedy trap, infeasible clash, budget distinction, hard constraints, audit, plus 50 seeded tiny instances independently checked by exhaustive enumeration.
 - Install Python Playwright: `python -m pip install playwright==1.62.0` then `python -m playwright install chromium`.
 - Start the server and in another terminal run `python tests/smoke.py`. Use `PLAYWRIGHT_CHANNEL=chrome` (or `CHROMIUM_EXECUTABLE`) for an installed browser. Pass `--capture` to refresh screenshots.
-- Browser smoke verified on desktop and 390px mobile: preset switching, actual agenda, greedy failure, infeasibility, budget exhaustion, inspector, lock/closure edits, download, no external requests or script errors.
+- Browser smoke verified on desktop and 390px mobile: preset switching, actual agenda, greedy failure, infeasibility, budget exhaustion, inspector, lock/closure edits, download, import roundtrip and invalid-file recovery, no external requests or script errors.
 
 ## Architecture
 
