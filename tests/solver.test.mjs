@@ -16,3 +16,10 @@ test('import rejects malformed or oversized and out-of-domain data',()=>{
  const p=structuredClone(scenarios.trap);
  for(const input of ['{', 'null', '[]', 'x'.repeat(128001), JSON.stringify({...p,rooms:[null]}), JSON.stringify({...p,blocked:[20]}), JSON.stringify({...p,courses:[{...p.courses[0],allowed:[-1]}]})])assert.throws(()=>parseProblem(input));
 });
+
+test('solver rejects constraints outside the declared capacity bounds',()=>{
+ const p=structuredClone(scenarios.campus);p.rooms[0].capacity=1000;
+ assert.throws(()=>exact(p),/Invalid constraints/);
+ p.rooms[0].capacity=36;p.courses[0].size=1000;
+ assert.throws(()=>greedy(p),/Invalid constraints/);
+})

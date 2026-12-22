@@ -13,7 +13,7 @@ export function validate(p){
  if(!p.rooms?.length||p.rooms.length>8||!p.courses?.length||p.courses.length>15)throw Error('Expected 1–8 rooms and 1–15 sessions.');
  for(const list of [p.rooms,p.courses])if(new Set(list.map(x=>x.id)).size!==list.length)throw Error('Duplicate IDs.');
  const slots=a=>Array.isArray(a)&&a.every(s=>Number.isInteger(s)&&s>=0&&s<20);
- if(!p.rooms.every(r=>Number.isInteger(r.capacity)&&r.capacity>0)||!p.courses.every(c=>Number.isInteger(c.size)&&c.size>0&&c.teacher&&c.cohort&&slots(c.allowed)&&slots(c.preferred))||!slots(p.blocked||[]))throw Error('Invalid constraints.');
+ if(!p.rooms.every(r=>Number.isInteger(r.capacity)&&r.capacity>0&&r.capacity<=999)||!p.courses.every(c=>Number.isInteger(c.size)&&c.size>0&&c.size<=999&&c.teacher&&c.cohort&&slots(c.allowed)&&slots(c.preferred))||!slots(p.blocked||[]))throw Error('Invalid constraints.');
 }
 // Imported problem files are untrusted. Ignore any previous results and normalize
 // only the fields used by the scheduling model.

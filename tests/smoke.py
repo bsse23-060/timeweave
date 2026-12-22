@@ -18,6 +18,11 @@ with sync_playwright() as p:
     expect(page.locator('#status')).to_contain_text('Optimal schedule')
     expect(page.locator('.block')).to_have_count(9)
     if args.capture: page.screenshot(path='docs/campus.png',full_page=True)
+    page.get_by_role('spinbutton',name='North 101 capacity').fill('1000')
+    expect(page.locator('#export')).to_be_disabled()
+    page.locator('#solve').click()
+    expect(page.locator('#dirty')).to_contain_text('Invalid constraints')
+    expect(page.locator('#status')).to_contain_text('Previous result')
     page.locator('#scenario').select_option('trap')
     expect(page.locator('#status')).to_contain_text('3/3 placed')
     expect(page.locator('#status')).to_contain_text('1 preference miss')
@@ -29,6 +34,8 @@ with sync_playwright() as p:
     if args.capture: page.screenshot(path='docs/greedy-trap.png',full_page=True)
     page.locator('#exact-tab').click()
     page.locator('#closed').select_option('0')
+    expect(page.locator('#status')).to_contain_text('Previous result (draft not applied)')
+    expect(page.locator('#export')).to_be_disabled()
     page.locator('#solve').click()
     expect(page.locator('#status')).to_contain_text('Proven infeasible')
     page.locator('#reset').click()
@@ -43,6 +50,7 @@ with sync_playwright() as p:
     expect(page.get_by_role('button',name='Algorithms Friday 15:00')).to_be_visible()
     with page.expect_download() as info: page.locator('#export').click()
     data=json.loads(Path(info.value.path()).read_text())
+    assert data['schemaVersion']==1 and data['exactNodeBudget']==50000
     assert data['results']['exact']['status']=='optimal'
     assert data['results']['exact']['penalty']>=1
     page.locator('#import-file').set_input_files({'name':'saved.json','mimeType':'application/json','buffer':json.dumps(data).encode()})

@@ -14,7 +14,7 @@ Run `python -m http.server 4178 --bind 127.0.0.1` from the repository root and o
 - Adjust room capacities, close a time slot, or lock a session to one of its available times.
 - Run both solvers, toggle result calendars, and inspect assignments or rejection reasons.
 - Set the exact search budget to one state to observe the distinction between an unknown outcome and a proven infeasible problem.
-- Export the current solved problem and both results as JSON. Unsaved edits are not exported.
+- Export the current solved problem and both results as JSON. Unapplied edits label the old result and disable export until both solvers rerun; the export records the exact node budget as well as the problem and results.
 - Import an exported JSON file or its problem object to solve a custom timetable with up to 15 sessions and eight rooms. Invalid files leave the current timetable intact. Saved results are ignored; both solvers recompute from the imported constraints. Files never leave the browser.
 
 ## Model
@@ -42,7 +42,7 @@ A search node is an entered recursive state. A candidate check is a test against
 
 ## Verify
 
-- `npm test` — nine tests: known optimum, greedy trap, infeasible clash, budget distinction, hard constraints, audit, plus 50 seeded tiny instances independently checked by exhaustive enumeration.
+- `npm test` — ten tests: known optimum, greedy trap, infeasible clash, budget distinction, hard constraints, audit, plus 50 seeded tiny instances independently checked by exhaustive enumeration.
 - Install Python Playwright: `python -m pip install playwright==1.62.0` then `python -m playwright install chromium`.
 - Start the server and in another terminal run `python tests/smoke.py`. Use `PLAYWRIGHT_CHANNEL=chrome` (or `CHROMIUM_EXECUTABLE`) for an installed browser. Pass `--capture` to refresh screenshots.
 - Browser smoke verified on desktop and 390px mobile: preset switching, actual agenda, greedy failure, infeasibility, budget exhaustion, inspector, lock/closure edits, download, import roundtrip and invalid-file recovery, no external requests or script errors.
@@ -60,3 +60,6 @@ A search node is an entered recursive state. A candidate check is a test against
 All people, rooms, and schedules are fictional. This is educational software, not a university-wide scheduling service. No multi-slot lengths, recurring sessions, linked curriculum groups, accessibility allocation, contractual workloads, room equipment, time-zone handling, or fairness objective. The exact problem is exponential and intentionally bounded; this demo restricts instances to at most 15 courses and eight rooms. The search runs locally on the UI thread. Production use would need a worker or more sophisticated solver and human review.
 
 Calendar conventions are inspired by familiar week-view scheduling applications; design, code and synthetic datasets are original AI-assisted portfolio work. The project was generated and verified with OpenAI assistance; personal implementation contributions should be described accurately in applications or interviews.
+
+### Professional background and interpretation
+Google's [OR-Tools constraint optimization overview](https://developers.google.com/optimization/cp) and [CP-SAT status guide](https://developers.google.com/optimization/cp/cp_solver) explain feasibility, optimality and unknown outcomes in practical scheduling systems. This independent educational solver is not OR-Tools: it uses discrete assignment search, and its deterministic node budget is distinct from a solver time limit. The three-minute walkthrough demonstrates that a complete feasible result need not be optimal, a greedy partial result is not a proof of infeasibility, and an interrupted exact search must distinguish unknown from proven infeasibility.
