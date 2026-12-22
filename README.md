@@ -1,0 +1,61 @@
+# TimeWeave
+
+**[Live interactive demo](https://bsse23-060.github.io/timeweave/)** · [GitHub repository](https://github.com/bsse23-060/timeweave/)
+
+A browser-native constraint programming lab for building small, conflict-free course timetables. Explore how local first-fit decisions differ from an exact branch-and-bound search.
+
+![TimeWeave campus scenario](docs/campus.png)
+
+## Try the lab
+
+Run `python -m http.server 4178 --bind 127.0.0.1` from the repository root and open [http://localhost:4178](http://localhost:4178). No build, API key, database, or runtime dependency is needed. For GitHub Pages, publish the repository root on the default branch.
+
+- Pick Campus week, Greedy trap, or Impossible clash.
+- Adjust room capacities, close a time slot, or lock a session to one of its available times.
+- Run both solvers, toggle result calendars, and inspect assignments or rejection reasons.
+- Set the exact search budget to one state to observe the distinction between an unknown outcome and a proven infeasible problem.
+- Export the current solved problem and both results as JSON. Unsaved edits are not exported.
+
+## Model
+
+Each course has one session, a cohort, instructor, size, available slots and preferred slots. Each room has a capacity. The discrete week has 5 days × 4 independent times. Assign each course to exactly one room and slot.
+
+Hard constraints: room capacity, allowed/open slot, exclusive room at a time, exclusive instructor at a time, exclusive cohort at a time. Soft objective: minimize one-point penalties for assignments outside preferred times. The solver returns only hard-conflict-free placements, including in incomplete results.
+
+| Method | Implementation | Guarantees |
+|---|---|---|
+| Greedy | Sequential first-fit in declared course order, preferring lower penalty, then earlier slot, then room ID. | Fast, but can miss feasible timetables or find suboptimal ones. |
+| Exact | Depth-first branch-and-bound, dynamic minimum-remaining-values variable ordering, forward checking, sum of independent remaining minimum penalties as an admissible bound. | Optimal if complete search or a zero-cost feasible solution; infeasible only after exhausting possibilities without a feasible assignment. |
+
+A search node is an entered recursive state. A candidate check is a test against all assigned courses; neither is a wall-clock performance measure. The node cap is deterministic and limits states, not candidate checks. If exceeded, status is budget-incomplete or budget-feasible (incumbent, no optimality proof). The displayed partial schedule is simply the deepest visited branch, **not** an optimized maximum-cardinality schedule. Reasons counted in the inspector describe candidate rejection against the displayed partial/complete assignment; they may overlap and are not a minimal global infeasibility certificate.
+
+### Reproducible baseline (default budgets)
+
+| Scenario | Greedy placed | Exact placed | Exact status | Exact penalty | Exact states / checks |
+|---|---:|---:|---|---:|---:|
+| Campus week | 9/9 | 9/9 | optimal | 0 | 10 / 2280 |
+| Greedy trap | 2/3 | 3/3 | optimal | 1 | 4 / 11 |
+| Impossible clash | 2/3 | 1/3 (partial) | infeasible | — | 3 / 14 |
+
+![Greedy trap](docs/greedy-trap.png)
+
+## Verify
+
+- `npm test` — seven tests: known optimum, greedy trap, infeasible clash, budget distinction, hard constraints, audit, plus 50 seeded tiny instances independently checked by exhaustive enumeration.
+- Install Python Playwright: `python -m pip install playwright==1.62.0` then `python -m playwright install chromium`.
+- Start the server and in another terminal run `python tests/smoke.py`. Use `PLAYWRIGHT_CHANNEL=chrome` (or `CHROMIUM_EXECUTABLE`) for an installed browser. Pass `--capture` to refresh screenshots.
+- Browser smoke verified on desktop and 390px mobile: preset switching, actual agenda, greedy failure, infeasibility, budget exhaustion, inspector, lock/closure edits, download, no external requests or script errors.
+
+## Architecture
+
+- `src/solver.mjs`: pure deterministic model validation, domain construction, conflict detection, greedy/exact solving, explanations and independent audit.
+- `app.mjs`: DOM view, separate draft and solved snapshots, JSON export.
+- `index.html`, `style.css`: original calendar-inspired responsive visual system.
+- `tests/`: executable algorithm and browser checks.
+- `docs/`: genuine screenshots generated from the browser smoke tests.
+
+## Limits and provenance
+
+All people, rooms, and schedules are fictional. This is educational software, not a university-wide scheduling service. No multi-slot lengths, recurring sessions, linked curriculum groups, accessibility allocation, contractual workloads, room equipment, time-zone handling, or fairness objective. The exact problem is exponential and intentionally bounded; this demo restricts instances to at most 15 courses and eight rooms. The search runs locally on the UI thread. Production use would need a worker or more sophisticated solver and human review.
+
+Calendar conventions are inspired by familiar week-view scheduling applications; design, code and synthetic datasets are original AI-assisted portfolio work. The project was generated and verified with OpenAI assistance; personal implementation contributions should be described accurately in applications or interviews.

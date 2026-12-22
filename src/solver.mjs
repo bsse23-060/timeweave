@@ -1,0 +1,39 @@
+export const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday'], TIMES=['09:00','11:00','13:00','15:00'];
+export const slotName=s=>DAYS[Math.floor(s/4)]+' '+TIMES[s%4];
+const all=Array.from({length:20},(_,i)=>i);
+const c=(id,title,teacher,cohort,size,preferred,allowed=all)=>({id,title,teacher,cohort,size,preferred,allowed});
+const r=(id,label,capacity)=>({id,label,capacity});
+const rooms=[r('N','North 101',36),r('S','Studio 204',24),r('H','Lecture hall',64)];
+export const scenarios={
+campus:{name:'Campus week',note:'Nine synthetic sessions, three rooms, overlapping cohorts.',rooms,courses:[c('AL','Algorithms','Nora','Year 2',32,[0,4,8]),c('DB','Databases','Ibrahim','Year 2',32,[13,17]),c('UX','Interaction design','Lina','Year 1',22,[8,12]),c('SE','Software engineering','Nora','Year 3',28,[0,1,4]),c('ML','Machine learning','Ibrahim','Year 3',28,[10,14]),c('ST','Statistics','Maya','Year 1',22,[6,10]),c('CN','Networks','Lina','Year 2',32,[0,4,8]),c('ET','Ethics','Maya','Year 3',28,[17,19]),c('AI','AI seminar','Nora','Year 1',22,[14,18])]},
+trap:{name:'Greedy trap',note:'First-fit consumes the only slot available to a later course. Global search can recover.',rooms:[rooms[0]],courses:[c('AL','Algorithms','Nora','Year 2',32,[0],[0,1]),c('CN','Networks','Lina','Year 2',32,[0],[0]),c('ST','Statistics','Maya','Year 1',22,[4],[4,5])]},
+impossible:{name:'Impossible clash',note:'Two sessions from the same cohort are locked to Monday 09:00. Extra rooms cannot remove that clash.',rooms,courses:[c('AL','Algorithms','Nora','Year 2',32,[0],[0]),c('CN','Networks','Lina','Year 2',32,[0],[0]),c('UX','Interaction design','Lina','Year 1',22,[4],[4,5])]}
+};
+export function validate(p){
+ if(!p.rooms?.length||p.rooms.length>8||!p.courses?.length||p.courses.length>15)throw Error('Expected 1–8 rooms and 1–15 sessions.');
+ for(const list of [p.rooms,p.courses])if(new Set(list.map(x=>x.id)).size!==list.length)throw Error('Duplicate IDs.');
+ const slots=a=>Array.isArray(a)&&a.every(s=>Number.isInteger(s)&&s>=0&&s<20);
+ if(!p.rooms.every(r=>Number.isInteger(r.capacity)&&r.capacity>0)||!p.courses.every(c=>Number.isInteger(c.size)&&c.size>0&&c.teacher&&c.cohort&&slots(c.allowed)&&slots(c.preferred))||!slots(p.blocked||[]))throw Error('Invalid constraints.');
+}
+export function conflicts(c,a,d,b){return a.slot!==b.slot?[]:[a.room===b.room?'Room overlap':null,c.teacher===d.teacher?'Instructor overlap':null,c.cohort===d.cohort?'Cohort overlap':null].filter(Boolean)}
+function setup(p){validate(p);return {by:Object.fromEntries(p.courses.map(c=>[c.id,c])),dom:Object.fromEntries(p.courses.map(c=>[c.id,[...new Set(c.allowed)].filter(s=>!p.blocked?.includes(s)).flatMap(slot=>p.rooms.filter(r=>r.capacity>=c.size).map(r=>({course:c.id,slot,room:r.id,cost:c.preferred.includes(slot)?0:1}))).sort((a,b)=>a.cost-b.cost||a.slot-b.slot||a.room.localeCompare(b.room))]))}}
+const compatible=(a,assigned,by)=>assigned.every(b=>!conflicts(by[a.course],a,by[b.course],b).length);
+const score=as=>as.reduce((s,a)=>s+a.cost,0);
+export function greedy(p){const{by,dom}=setup(p);let checks=0;const assignments=[];for(const c of p.courses){const a=dom[c.id].find(x=>{checks++;return compatible(x,assignments,by)});if(a)assignments.push(a)}return {status:assignments.length===p.courses.length?'feasible':'incomplete',assignments,penalty:score(assignments),checks,nodes:p.courses.length,pruned:0}}
+export function exact(p,budget=50000){
+ if(!Number.isInteger(budget)||budget<1)throw Error('Invalid budget.');
+ const{by,dom}=setup(p);let best=null,bc=Infinity,partial=[],nodes=0,checks=0,pruned=0,exhausted=false;
+ function visit(left,assigned,cost){
+ if(nodes>=budget){exhausted=true;return}nodes++;
+ if(assigned.length>partial.length)partial=assigned.slice();
+ if(!left.length){if(cost<bc){bc=cost;best=assigned.slice()}return}
+ if(cost>=bc){pruned++;return}
+ let selected,choices,lower=cost;
+ for(const id of left){const opts=dom[id].filter(a=>{checks++;return compatible(a,assigned,by)});if(!opts.length){pruned++;return}lower+=opts[0].cost;if(!choices||opts.length<choices.length){selected=id;choices=opts}}
+ if(lower>=bc){pruned++;return}
+ for(const a of choices){if(cost+a.cost>=bc){pruned++;continue}visit(left.filter(id=>id!==selected),[...assigned,a],cost+a.cost);if(exhausted||bc===0)break}
+ }
+ visit(p.courses.map(c=>c.id),[],0);const assignments=best||partial;return {status:exhausted?(best?'budget-feasible':'budget-incomplete'):best?'optimal':'infeasible',assignments,penalty:score(assignments),nodes,checks,pruned}
+}
+export function audit(p,as){const{by,dom}=setup(p),errors=[],seen=new Set();for(const a of as){if(seen.has(a.course))errors.push('Duplicate course');seen.add(a.course);if(!dom[a.course]?.some(x=>x.slot===a.slot&&x.room===a.room))errors.push('Invalid placement')}for(let i=0;i<as.length;i++)for(let j=i+1;j<as.length;j++)if(by[as[i].course]&&by[as[j].course])errors.push(...conflicts(by[as[i].course],as[i],by[as[j].course],as[j]));return errors}
+export function explain(p,c,as){const counts={};const add=x=>counts[x]=(counts[x]||0)+1;if(!c.allowed.length)add('No permitted slots');for(const slot of c.allowed){if(p.blocked?.includes(slot)){add('Closed time slot');continue}for(const r of p.rooms){if(r.capacity<c.size){add('Insufficient capacity');continue}for(const a of as)if(a.course!==c.id)for(const why of conflicts(c,{slot,room:r.id},p.courses.find(d=>d.id===a.course),a))add(why)}}return Object.entries(counts)}
