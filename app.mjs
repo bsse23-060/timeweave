@@ -1,26 +1,55 @@
-import {DAYS,TIMES,slotName,scenarios,exact,greedy,audit,explain,parseProblem} from './src/solver.mjs';
+import {DAYS,TIMES,slotName,scenarios,audit,explain,parseProblem,validate} from './src/solver.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 const options=(select,pairs,selected)=>{select.replaceChildren(...pairs.map(([v,t])=>{const o=el('option',t);o.value=v;return o}));if(selected!==undefined)select.value=selected};
 const slotPairs=Array.from({length:20},(_,s)=>[String(s),slotName(s)]);
-let draft,problem,results,mode='exact',selected,base,custom,solvedBudget,stale=true;
+let draft,problem,results,mode='exact',selected,base,custom,solvedBudget,stale=true,activeWorker=null,importEpoch=0;
 const colors=[['#267a6b','#dff4e9'],['#976018','#fff0d4'],['#5c4bb2','#e9e3ff'],['#a34165','#fce3ed'],['#346eaa','#e1f0ff']];
 function load(){
+ importEpoch++;
  base=$('scenario').value==='custom'?custom:scenarios[$('scenario').value];draft=structuredClone(base);draft.blocked??=[];
  $('scenario-note').textContent=base.note;options($('closed'),[['','None'],...slotPairs,...(draft.blocked.length>1?[['multiple','Keep '+draft.blocked.length+' imported closures']]:[])],draft.blocked.length>1?'multiple':draft.blocked.length?String(draft.blocked[0]):'');
  options($('course'),draft.courses.map(c=>[c.id,c.title]));selected=draft.courses[0].id;
  $('rooms').replaceChildren(...draft.rooms.map(r=>{const l=el('label',r.label,'room-line'),n=el('input');n.type='number';n.min=1;n.max=999;n.value=r.capacity;n.setAttribute('aria-label',r.label+' capacity');n.addEventListener('input',()=>{r.capacity=Number(n.value);dirty()});l.append(n);return l}));
- editor();run();
+ editor();return run();
 }
-function dirty(){stale=true;$('dirty').textContent='Unapplied changes. Run both solvers.';$('export').disabled=true;if(results)draw()}
+function dirty(){stopSearch();stale=true;$('dirty').textContent='Unapplied changes. Run both solvers.';$('export').disabled=true;if(results)draw()}
 function editor(){
  const c=draft.courses.find(x=>x.id===$('course').value),original=base.courses.find(x=>x.id===c.id);
  $('course-info').textContent=c.teacher+' · '+c.cohort+' · '+c.size+' seats. Preferred: '+c.preferred.map(slotName).join(', ');
  options($('lock'),[['','Original availability'],...original.allowed.map(s=>[String(s),slotName(s)])],c.allowed.length===1&&original.allowed.length!==1?String(c.allowed[0]):'');
 }
-function run(){
- try{const snapshot=structuredClone(draft),budget=Number($('budget').value);const next={greedy:greedy(snapshot),exact:exact(snapshot,budget)};problem=snapshot;results=next;solvedBudget=budget;stale=false;$('export').disabled=false;$('dirty').textContent='Schedule updated. Hard constraints audited.';draw()}catch(e){stale=true;$('export').disabled=true;$('dirty').textContent=e.message;if(results)draw()}
+let completeSearch=null;
+function stopSearch(){
+ if(activeWorker){activeWorker.terminate();activeWorker=null;const finish=completeSearch;completeSearch=null;finish?.(false)}
+ $('cancel').hidden=true;$('solve').disabled=false
 }
+function run(){
+ stopSearch();stale=true;$('export').disabled=true;
+ const snapshot=structuredClone(draft),budget=Number($('budget').value)
+ try{validate(snapshot)}catch(e){$('dirty').textContent=e.message;if(results)draw();return Promise.resolve(false)}
+ $('dirty').textContent='Solving in the background. You can cancel or edit constraints.'
+ $('cancel').hidden=false;$('solve').disabled=true;
+ if(results)draw();else $('status').textContent='Computing first timetable...';
+ return new Promise(resolve=>{
+  let worker;
+  try{worker=new Worker(new URL('./src/solver-worker.mjs',import.meta.url),{type:'module'})}catch(e){
+   $('dirty').textContent='Could not start browser solver. Serve the project over HTTP(S) and retry.';$('cancel').hidden=true;$('solve').disabled=false;resolve(false);return
+  }
+  activeWorker=worker;completeSearch=resolve
+  const finish=(success,message,next)=>{
+   if(worker!==activeWorker)return;
+   worker.terminate();activeWorker=null;completeSearch=null;$('cancel').hidden=true;$('solve').disabled=false
+   if(success){problem=snapshot;results=next;solvedBudget=budget;stale=false;$('export').disabled=false;$('dirty').textContent='Schedule updated. Hard constraints audited.';$('exact-tab').disabled=false;$('greedy-tab').disabled=false;draw()}
+   else{$('dirty').textContent=message;if(results)draw();else $('status').textContent=message}
+   resolve(success)
+  }
+  worker.onmessage=({data})=>data.ok?finish(true,'',data.results):finish(false,data.error)
+  worker.onerror=()=>finish(false,'Could not run browser solver. Reload or retry.')
+  worker.postMessage({problem:snapshot,budget})
+ })
+}
+$('cancel').addEventListener('click',()=>{stopSearch();stale=true;$('dirty').textContent='Search cancelled. Run both solvers to retry.';if(results)draw();else $('status').textContent='Search cancelled.'})
 const statusText={optimal:'Optimal schedule',feasible:'Feasible schedule',incomplete:'Incomplete first-fit',infeasible:'Proven infeasible','budget-feasible':'Budget reached · feasible','budget-incomplete':'Budget reached · unknown'};
 function draw(){
  const result=results[mode],total=problem.courses.length,as=result.assignments,missing=problem.courses.filter(c=>!as.some(a=>a.course===c.id)),errors=audit(problem,as);
@@ -54,13 +83,15 @@ $('solve').addEventListener('click',run);for(const m of ['exact','greedy'])$(m+'
 $('export').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,exactNodeBudget:solvedBudget,problem,results},null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='timeweave-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 $('import-file').addEventListener('change',async()=>{
  const file=$('import-file').files[0];if(!file)return;
+ const epoch=++importEpoch;
  try{
   if(file.size>128000)throw Error('Choose a JSON file under 128 KB.');
-  custom=parseProblem(await file.text());
+  const parsed=parseProblem(await file.text());if(epoch!==importEpoch)return;custom=parsed;
   options($('scenario'),[...Object.entries(scenarios).map(([k,v])=>[k,v.name]),['custom',custom.name]],'custom');
-  load();
-  $('import-status').textContent='Imported and recomputed locally.';
- }catch(e){$('import-status').textContent=e.message}
+  const operation=load(),loadedEpoch=importEpoch;
+  $('import-status').textContent='Imported problem. Solving locally...';
+  const solved=await operation;if(loadedEpoch===importEpoch)$('import-status').textContent=solved?'Imported and recomputed locally.':'Imported problem; no current result. Run again.';
+ }catch(e){if(epoch===importEpoch)$('import-status').textContent=e.message}
  finally{$('import-file').value=''}
 });
 load();

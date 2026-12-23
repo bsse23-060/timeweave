@@ -23,3 +23,11 @@ test('solver rejects constraints outside the declared capacity bounds',()=>{
  p.rooms[0].capacity=36;p.courses[0].size=1000;
  assert.throws(()=>greedy(p),/Invalid constraints/);
 })
+
+test('audit treats malformed and prototype-shaped unknown course IDs as invalid, without throwing',()=>{
+ const p=scenarios.campus;
+ assert.deepEqual(audit(p,null),['Assignments must be an array']);
+ for(const a of [null,{course:'constructor',slot:0,room:'H'},{course:'__proto__',slot:0,room:'H'},{course:'absent'}]){
+  assert.ok(audit(p,[a]).includes('Invalid placement'));
+ }
+})

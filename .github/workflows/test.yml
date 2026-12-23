@@ -21,7 +21,7 @@ jobs:
       - run: pip install playwright==1.62.0
       - run: python -m playwright install --with-deps chromium
       - run: |
-          python -m http.server 4178 --bind 127.0.0.1 &
+          node scripts/serve.mjs &
           PID=$!
           trap 'kill "$PID" || true' EXIT
           sleep 1

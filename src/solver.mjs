@@ -52,5 +52,16 @@ export function exact(p,budget=50000){
  }
  visit(p.courses.map(c=>c.id),[],0);const assignments=best||partial;return {status:exhausted?(best?'budget-feasible':'budget-incomplete'):best?'optimal':'infeasible',assignments,penalty:score(assignments),nodes,checks,pruned}
 }
-export function audit(p,as){const{by,dom}=setup(p),errors=[],seen=new Set();for(const a of as){if(seen.has(a.course))errors.push('Duplicate course');seen.add(a.course);if(!dom[a.course]?.some(x=>x.slot===a.slot&&x.room===a.room))errors.push('Invalid placement')}for(let i=0;i<as.length;i++)for(let j=i+1;j<as.length;j++)if(by[as[i].course]&&by[as[j].course])errors.push(...conflicts(by[as[i].course],as[i],by[as[j].course],as[j]));return errors}
+export function audit(p,as){
+ const {by,dom}=setup(p),errors=[],seen=new Set(),valid=[];
+ if(!Array.isArray(as))return ['Assignments must be an array'];
+ for(const a of as){
+  if(!a||typeof a!=='object'||!Object.hasOwn(by,a.course)){errors.push('Invalid placement');continue}
+  if(seen.has(a.course))errors.push('Duplicate course');seen.add(a.course);
+  if(!dom[a.course].some(x=>x.slot===a.slot&&x.room===a.room))errors.push('Invalid placement');
+  valid.push(a)
+ }
+ for(let i=0;i<valid.length;i++)for(let j=i+1;j<valid.length;j++)errors.push(...conflicts(by[valid[i].course],valid[i],by[valid[j].course],valid[j]));
+ return errors
+}
 export function explain(p,c,as){const counts={};const add=x=>counts[x]=(counts[x]||0)+1;if(!c.allowed.length)add('No permitted slots');for(const slot of c.allowed){if(p.blocked?.includes(slot)){add('Closed time slot');continue}for(const r of p.rooms){if(r.capacity<c.size){add('Insufficient capacity');continue}for(const a of as)if(a.course!==c.id)for(const why of conflicts(c,{slot,room:r.id},p.courses.find(d=>d.id===a.course),a))add(why)}}return Object.entries(counts)}

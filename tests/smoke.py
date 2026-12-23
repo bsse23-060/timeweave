@@ -1,10 +1,18 @@
-import argparse, json, os
+import argparse, json, os, urllib.request, urllib.error
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 parser=argparse.ArgumentParser()
 parser.add_argument('url',nargs='?',default='http://127.0.0.1:4178')
 parser.add_argument('--capture',action='store_true')
 args=parser.parse_args()
+if args.url.startswith('http://127.0.0.1:'):
+    for path in ('/.git/config','/package.json','/README.md'):
+        try:
+            urllib.request.urlopen(args.url+path)
+            raise AssertionError('Unexpectedly served private or irrelevant repository file: '+path)
+        except urllib.error.HTTPError as e:
+            assert e.code == 404,e.code
+
 with sync_playwright() as p:
     kwargs={'headless':True,'args':['--no-sandbox']}
     if os.getenv('CHROMIUM_EXECUTABLE'): kwargs['executable_path']=os.environ['CHROMIUM_EXECUTABLE']
@@ -17,6 +25,10 @@ with sync_playwright() as p:
     page.goto(args.url)
     expect(page.locator('#status')).to_contain_text('Optimal schedule')
     expect(page.locator('.block')).to_have_count(9)
+    assert page.evaluate("() => { document.querySelector('#solve').click(); const b=document.querySelector('#cancel'); if(b.hidden)return false; b.click();return document.querySelector('#export').disabled; }")
+    expect(page.locator('#dirty')).to_contain_text('Search cancelled')
+    page.locator('#solve').click()
+    expect(page.locator('#export')).to_be_enabled()
     if args.capture: page.screenshot(path='docs/campus.png',full_page=True)
     page.get_by_role('spinbutton',name='North 101 capacity').fill('1000')
     expect(page.locator('#export')).to_be_disabled()
@@ -24,6 +36,7 @@ with sync_playwright() as p:
     expect(page.locator('#dirty')).to_contain_text('Invalid constraints')
     expect(page.locator('#status')).to_contain_text('Previous result')
     page.locator('#scenario').select_option('trap')
+    expect(page.locator('#export')).to_be_enabled()
     expect(page.locator('#status')).to_contain_text('3/3 placed')
     expect(page.locator('#status')).to_contain_text('1 preference miss')
     page.locator('#greedy-tab').click()
@@ -41,12 +54,14 @@ with sync_playwright() as p:
     page.locator('#reset').click()
     page.locator('#budget').select_option('1')
     page.locator('#solve').click()
+    expect(page.locator('#export')).to_be_enabled()
     expect(page.locator('#status')).to_contain_text('Budget reached')
     page.locator('#budget').select_option('50000')
     page.locator('#scenario').select_option('campus')
     page.locator('#course').select_option('AL')
     page.locator('#lock').select_option('19')
     page.locator('#solve').click()
+    expect(page.locator('#export')).to_be_enabled()
     expect(page.get_by_role('button',name='Algorithms Friday 15:00')).to_be_visible()
     with page.expect_download() as info: page.locator('#export').click()
     data=json.loads(Path(info.value.path()).read_text())
