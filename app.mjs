@@ -3,17 +3,18 @@ const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 const options=(select,pairs,selected)=>{select.replaceChildren(...pairs.map(([v,t])=>{const o=el('option',t);o.value=v;return o}));if(selected!==undefined)select.value=selected};
 const slotPairs=Array.from({length:20},(_,s)=>[String(s),slotName(s)]);
-let draft,problem,results,mode='exact',selected,base,custom,solvedBudget,stale=true,activeWorker=null,importEpoch=0;
+let draft,problem,results,mode='exact',selected,base,custom,solvedBudget,stale=true,activeWorker=null,importEpoch=0,readingImport=false;
 const colors=[['#267a6b','#dff4e9'],['#976018','#fff0d4'],['#5c4bb2','#e9e3ff'],['#a34165','#fce3ed'],['#346eaa','#e1f0ff']];
+function cancelImport(){importEpoch++;if(readingImport){readingImport=false;$('import-status').textContent='Import cancelled because constraints changed.';}}
 function load(){
- importEpoch++;
+ cancelImport();
  base=$('scenario').value==='custom'?custom:scenarios[$('scenario').value];draft=structuredClone(base);draft.blocked??=[];
  $('scenario-note').textContent=base.note;options($('closed'),[['','None'],...slotPairs,...(draft.blocked.length>1?[['multiple','Keep '+draft.blocked.length+' imported closures']]:[])],draft.blocked.length>1?'multiple':draft.blocked.length?String(draft.blocked[0]):'');
  options($('course'),draft.courses.map(c=>[c.id,c.title]));selected=draft.courses[0].id;
  $('rooms').replaceChildren(...draft.rooms.map(r=>{const l=el('label',r.label,'room-line'),n=el('input');n.type='number';n.min=1;n.max=999;n.value=r.capacity;n.setAttribute('aria-label',r.label+' capacity');n.addEventListener('input',()=>{r.capacity=Number(n.value);dirty()});l.append(n);return l}));
  editor();return run();
 }
-function dirty(){stopSearch();stale=true;$('dirty').textContent='Unapplied changes. Run both solvers.';$('export').disabled=true;if(results)draw()}
+function dirty(){cancelImport();stopSearch();stale=true;$('dirty').textContent='Unapplied changes. Run both solvers.';$('export').disabled=true;if(results)draw()}
 function editor(){
  const c=draft.courses.find(x=>x.id===$('course').value),original=base.courses.find(x=>x.id===c.id);
  $('course-info').textContent=c.teacher+' · '+c.cohort+' · '+c.size+' seats. Preferred: '+c.preferred.map(slotName).join(', ');
@@ -66,10 +67,12 @@ function draw(){
 }
 function inspect(){
  const result=results[mode],c=problem.courses.find(x=>x.id===selected)||problem.courses[0],a=result.assignments.find(x=>x.course===c.id),box=$('inspection');selected=c.id;
+ const restoreFocus=box.contains(document.activeElement)&&document.activeElement?.matches('select');
  const sel=el('select');sel.setAttribute('aria-label','Inspect result session');options(sel,problem.courses.map(c=>[c.id,c.title]),c.id);sel.addEventListener('change',()=>{selected=sel.value;inspect()});
  box.replaceChildren(sel,el('p',c.teacher+' · '+c.cohort+' · '+c.size+' seats'));
  box.append(el('p',a?'Placed: '+slotName(a.slot)+' · '+problem.rooms.find(r=>r.id===a.room).label:'Not placed in this result.',a?'good':'warning'));
  if(a)box.append(el('span',a.cost?'Non-preferred (+1)':'Preference satisfied (+0)','pill'));
+ if(restoreFocus)sel.focus();
  const reasons=explain(problem,c,result.assignments);
  box.append(el('p','Candidate rejection reasons against displayed assignments (counts can overlap):'));
  if(reasons.length)for(const [r,n] of reasons)box.append(el('span',r+' · '+n,'pill'));else box.append(el('span','No conflicts detected','pill'));
@@ -83,15 +86,14 @@ $('solve').addEventListener('click',run);for(const m of ['exact','greedy'])$(m+'
 $('export').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,exactNodeBudget:solvedBudget,problem,results},null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='timeweave-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 $('import-file').addEventListener('change',async()=>{
  const file=$('import-file').files[0];if(!file)return;
- const epoch=++importEpoch;
+ const epoch=++importEpoch;readingImport=true;$('import-file').value='';$('import-status').textContent='Reading problem...';
  try{
   if(file.size>128000)throw Error('Choose a JSON file under 128 KB.');
-  const parsed=parseProblem(await file.text());if(epoch!==importEpoch)return;custom=parsed;
+  const raw=await file.text();if(epoch!==importEpoch)return;const parsed=parseProblem(raw);readingImport=false;custom=parsed;
   options($('scenario'),[...Object.entries(scenarios).map(([k,v])=>[k,v.name]),['custom',custom.name]],'custom');
   const operation=load(),loadedEpoch=importEpoch;
   $('import-status').textContent='Imported problem. Solving locally...';
   const solved=await operation;if(loadedEpoch===importEpoch)$('import-status').textContent=solved?'Imported and recomputed locally.':'Imported problem; no current result. Run again.';
- }catch(e){if(epoch===importEpoch)$('import-status').textContent=e.message}
- finally{$('import-file').value=''}
+ }catch(e){if(epoch===importEpoch){readingImport=false;$('import-status').textContent=e.message}}
 });
 load();

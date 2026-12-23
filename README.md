@@ -15,7 +15,7 @@ Run `npm start` (Node.js 20+) from the repository root and open [http://localhos
 - Run both solvers, toggle result calendars, and inspect assignments or rejection reasons.
 - Set the exact search budget to one state to observe the distinction between an unknown outcome and a proven infeasible problem.
 - Export the current solved problem and both results as JSON. Unapplied edits label the old result and disable export until both solvers rerun; the export records the exact node budget as well as the problem and results.
-- Import an exported JSON file or its problem object to solve a custom timetable with up to 15 sessions and eight rooms. Invalid files leave the current timetable intact. Saved results are ignored; both solvers recompute from the imported constraints. Files never leave the browser.
+- Import an exported JSON file or its problem object to solve a custom timetable with up to 15 sessions and eight rooms. Invalid files leave the current timetable intact; a newer constraint edit also cancels an older file read so it cannot replace the draft. The result inspector keeps keyboard focus when selecting a session. Saved results are ignored; both solvers recompute from the imported constraints. Files never leave the browser.
 
 ## Model
 
