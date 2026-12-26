@@ -67,3 +67,5 @@ Google's [OR-Tools constraint optimization overview](https://developers.google.c
 QA boundary: local browser workers keep the page responsive during search. Cancelling, changing constraints or switching scenarios terminates the old worker, and late results cannot replace a newer draft. See [MDN Web Workers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API). The app does not transmit problem data externally.
 
 The local server binds loopback and serves only the browser application assets, not Git metadata or arbitrary repository files.
+
+**Schedule CSV:** export the displayed solver result as a spreadsheet-ready list of course, instructor, room, day, time, and solver status. The CSV button is enabled only for complete, audited, conflict-free assignments on the current solved draft; partial/unknown results remain available through the diagnostic JSON export. CSV text beginning with a spreadsheet formula prefix is neutralized.

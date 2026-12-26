@@ -65,3 +65,19 @@ export function audit(p,as){
  return errors
 }
 export function explain(p,c,as){const counts={};const add=x=>counts[x]=(counts[x]||0)+1;if(!c.allowed.length)add('No permitted slots');for(const slot of c.allowed){if(p.blocked?.includes(slot)){add('Closed time slot');continue}for(const r of p.rooms){if(r.capacity<c.size){add('Insufficient capacity');continue}for(const a of as)if(a.course!==c.id)for(const why of conflicts(c,{slot,room:r.id},p.courses.find(d=>d.id===a.course),a))add(why)}}return Object.entries(counts)}
+
+/** Export only a complete independently audited timetable, never a partial result. */
+export function scheduleCSV(p,result,method){
+ if(!['greedy','exact'].includes(method)||!result||!['optimal','feasible','budget-feasible'].includes(result.status)||result.assignments?.length!==p.courses.length||audit(p,result.assignments).length)throw Error('Only a complete conflict-free timetable can be exported as CSV.');
+ const escape=value=>{
+  let text=String(value??'');
+  if(/^[\s]*[=+@-]/.test(text.normalize('NFKC'))||/^[\s]*[\t\r\n]/.test(text))text="'"+text;
+  return /[",\r\n]/.test(text)?'"'+text.replaceAll('"','""')+'"':text;
+ };
+ const rows=[['Course ID','Title','Instructor','Cohort','Room','Day','Time','Seats','Preference met','Method','Solver status']];
+ for(const a of [...result.assignments].sort((a,b)=>a.slot-b.slot||a.room.localeCompare(b.room))){
+  const course=p.courses.find(c=>c.id===a.course),room=p.rooms.find(r=>r.id===a.room);
+  rows.push([course.id,course.title,course.teacher,course.cohort,room.label,DAYS[Math.floor(a.slot/4)],TIMES[a.slot%4],course.size,course.preferred.includes(a.slot)?'Yes':'No',method,result.status]);
+ }
+ return rows.map(r=>r.map(escape).join(',')).join('\r\n')+'\r\n';
+}

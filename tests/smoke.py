@@ -32,15 +32,22 @@ with sync_playwright() as p:
     if args.capture: page.screenshot(path='docs/campus.png',full_page=True)
     page.get_by_role('spinbutton',name='North 101 capacity').fill('1000')
     expect(page.locator('#export')).to_be_disabled()
+    expect(page.locator('#export-csv')).to_be_disabled()
     page.locator('#solve').click()
     expect(page.locator('#dirty')).to_contain_text('Invalid constraints')
     expect(page.locator('#status')).to_contain_text('Previous result')
     page.locator('#scenario').select_option('trap')
     expect(page.locator('#export')).to_be_enabled()
     expect(page.locator('#status')).to_contain_text('3/3 placed')
+    with page.expect_download() as csv_download: page.locator('#export-csv').click()
+    assert csv_download.value.suggested_filename=='timeweave-exact-schedule.csv'
+    csv_text=Path(csv_download.value.path()).read_text()
+    assert len(csv_text.splitlines())==4 and 'exact,optimal' in csv_text
+
     expect(page.locator('#status')).to_contain_text('1 preference miss')
     page.locator('#greedy-tab').click()
     expect(page.locator('#status')).to_contain_text('2/3 placed')
+    expect(page.locator('#export-csv')).to_be_disabled()
     expect(page.locator('#comparison')).to_contain_text('Unplaced: Networks')
     page.locator('#inspection select').focus()
     page.locator('#inspection select').select_option('CN')
