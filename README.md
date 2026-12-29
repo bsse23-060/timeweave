@@ -11,7 +11,7 @@ A browser-native constraint programming lab for building small, conflict-free co
 Run `npm start` (Node.js 20+) from the repository root and open [http://localhost:4178](http://localhost:4178). No build, API key, database, or runtime dependency is needed. For GitHub Pages, publish the repository root on the default branch.
 
 - Pick Campus week, Greedy trap, or Impossible clash.
-- Adjust room capacities, close a time slot, or lock a session to one of its available times.
+- Adjust room capacities, close or reopen multiple time slots independently (including imported closures), or lock a session to one of its available times.
 - Run both solvers, toggle result calendars, and inspect assignments or rejection reasons.
 - Set the exact search budget to one state to observe the distinction between an unknown outcome and a proven infeasible problem.
 - Export the current solved problem and both results as JSON. Unapplied edits label the old result and disable export until both solvers rerun; the export records the exact node budget as well as the problem and results.
@@ -42,7 +42,7 @@ A search node is an entered recursive state. A candidate check is a test against
 
 ## Verify
 
-- `npm test` — eleven tests: known optimum, greedy trap, infeasible clash, budget distinction, hard constraints, audit, plus 50 seeded tiny instances independently checked by exhaustive enumeration.
+- `npm test` — automated tests: known optimum, greedy trap, infeasible clash, budget distinction, hard constraints, audit, plus 50 seeded tiny instances independently checked by exhaustive enumeration.
 - Install Python Playwright: `python -m pip install playwright==1.62.0` then `python -m playwright install chromium`.
 - Start the server and in another terminal run `python tests/smoke.py`. Use `PLAYWRIGHT_CHANNEL=chrome` (or `CHROMIUM_EXECUTABLE`) for an installed browser. Pass `--capture` to refresh screenshots.
 - Browser smoke verified on desktop and 390px mobile: preset switching, actual agenda, greedy failure, infeasibility, budget exhaustion, inspector, lock/closure edits, download, import roundtrip and invalid-file recovery, no external requests or script errors.

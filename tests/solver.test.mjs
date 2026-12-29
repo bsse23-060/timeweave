@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {scenarios,exact,greedy,audit,explain,parseProblem,scheduleCSV} from '../src/solver.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {scenarios,exact,greedy,audit,explain,parseProblem,scheduleCSV,editClosures} from '../src/solver.mjs';
 test('campus optimal and clean',()=>{const p=scenarios.campus,r=exact(p);assert.equal(r.status,'optimal');assert.equal(r.assignments.length,9);assert.equal(r.penalty,0);assert.deepEqual(audit(p,r.assignments),[])});
 test('greedy trap demonstrates global advantage',()=>{const p=scenarios.trap,g=greedy(p),e=exact(p);assert.equal(g.status,'incomplete');assert.equal(g.assignments.length,2);assert.equal(e.status,'optimal');assert.equal(e.penalty,1);assert.deepEqual(audit(p,e.assignments),[])});
 test('cohort clash proves infeasible',()=>{const p=scenarios.impossible,e=exact(p);assert.equal(e.status,'infeasible');assert.ok(explain(p,p.courses[1],greedy(p).assignments).some(([x])=>x==='Cohort overlap'))});
@@ -40,4 +40,12 @@ test('complete audited schedules export chronologically and preserve solver stat
  assert.match(csv,/Monday,09:00,32,Yes,exact,optimal/);
  assert.throws(()=>scheduleCSV(p,greedy(p),'greedy'),/complete/);
  assert.throws(()=>scheduleCSV(p,{...result,assignments:[result.assignments[0],result.assignments[0],result.assignments[2]]},'exact'),/conflict-free/);
+});
+
+test('individual closure changes preserve existing closures, reopen and clear',()=>{
+ const p=structuredClone(scenarios.trap);
+ p.blocked=editClosures([18,19],'0');assert.deepEqual(p.blocked,[0,18,19]);assert.equal(exact(p).status,'infeasible');
+ p.blocked=editClosures(p.blocked,'0');assert.deepEqual(p.blocked,[18,19]);assert.equal(exact(p).status,'optimal');
+ p.blocked=editClosures(p.blocked,'clear');assert.deepEqual(p.blocked,[]);
+ assert.throws(()=>editClosures([20],'1'));assert.throws(()=>editClosures([],'20'));assert.throws(()=>editClosures([],'1.5'));
 });

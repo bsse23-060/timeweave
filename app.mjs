@@ -1,4 +1,4 @@
-import {DAYS,TIMES,slotName,scenarios,audit,explain,parseProblem,validate,scheduleCSV} from './src/solver.mjs';
+import {DAYS,TIMES,slotName,scenarios,audit,explain,parseProblem,validate,scheduleCSV,editClosures} from './src/solver.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 const options=(select,pairs,selected)=>{select.replaceChildren(...pairs.map(([v,t])=>{const o=el('option',t);o.value=v;return o}));if(selected!==undefined)select.value=selected};
@@ -9,10 +9,14 @@ function cancelImport(){importEpoch++;if(readingImport){readingImport=false;$('i
 function load(){
  cancelImport();
  base=$('scenario').value==='custom'?custom:scenarios[$('scenario').value];draft=structuredClone(base);draft.blocked??=[];
- $('scenario-note').textContent=base.note;options($('closed'),[['','None'],...slotPairs,...(draft.blocked.length>1?[['multiple','Keep '+draft.blocked.length+' imported closures']]:[])],draft.blocked.length>1?'multiple':draft.blocked.length?String(draft.blocked[0]):'');
+ $('scenario-note').textContent=base.note;closureEditor();
  options($('course'),draft.courses.map(c=>[c.id,c.title]));selected=draft.courses[0].id;
  $('rooms').replaceChildren(...draft.rooms.map(r=>{const l=el('label',r.label,'room-line'),n=el('input');n.type='number';n.min=1;n.max=999;n.value=r.capacity;n.setAttribute('aria-label',r.label+' capacity');n.addEventListener('input',()=>{r.capacity=Number(n.value);dirty()});l.append(n);return l}));
  editor();return run();
+}
+function closureEditor(){
+ options($('closed'),[['','Choose a slot'],...slotPairs.map(([v,name])=>[v,(draft.blocked.includes(Number(v))?'Reopen ':'Close ')+name]),...(draft.blocked.length?[['clear','Reopen all slots']]:[])],'');
+ $('closure-summary').textContent=draft.blocked.length?'Closed: '+draft.blocked.slice().sort((a,b)=>a-b).map(slotName).join('; '):'No closed slots.';
 }
 function dirty(){cancelImport();stopSearch();stale=true;$('dirty').textContent='Unapplied changes. Run both solvers.';$('export').disabled=true;$('export-csv').disabled=true;if(results)draw()}
 function editor(){
@@ -81,7 +85,7 @@ function inspect(){
 options($('scenario'),Object.entries(scenarios).map(([k,v])=>[k,v.name]),'campus');
 $('scenario').addEventListener('change',load);$('reset').addEventListener('click',load);
 $('course').addEventListener('change',editor);$('budget').addEventListener('change',dirty);
-$('closed').addEventListener('change',()=>{draft.blocked=$('closed').value==='multiple'?[...base.blocked]:$('closed').value===''?[]:[Number($('closed').value)];dirty()});
+$('closed').addEventListener('change',()=>{const action=$('closed').value;if(!action)return;draft.blocked=editClosures(draft.blocked,action);closureEditor();dirty()});
 $('lock').addEventListener('change',()=>{const c=draft.courses.find(c=>c.id===$('course').value);c.allowed=$('lock').value===''?[...base.courses.find(x=>x.id===c.id).allowed]:[Number($('lock').value)];dirty()});
 $('solve').addEventListener('click',run);for(const m of ['exact','greedy'])$(m+'-tab').addEventListener('click',()=>{mode=m;draw()});
 $('export').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,exactNodeBudget:solvedBudget,problem,results},null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='timeweave-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});

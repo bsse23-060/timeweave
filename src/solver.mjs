@@ -81,3 +81,13 @@ export function scheduleCSV(p,result,method){
  }
  return rows.map(r=>r.map(escape).join(',')).join('\r\n')+'\r\n';
 }
+
+/** Toggle a single closure without losing existing, independently chosen slots. */
+export function editClosures(blocked,action){
+ if(!Array.isArray(blocked)||blocked.some(s=>!Number.isInteger(s)||s<0||s>=20))throw Error('Invalid closure slots.');
+ if(action==='clear')return [];
+ if(!/^(?:[0-9]|1[0-9])$/.test(action))throw Error('Choose a valid time slot.');
+ const slot=Number(action),next=new Set(blocked);
+ if(next.has(slot))next.delete(slot);else next.add(slot);
+ return [...next].sort((a,b)=>a-b);
+}
