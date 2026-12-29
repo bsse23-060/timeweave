@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {scenarios,exact,greedy,audit,explain,parseProblem} from '../src/solver.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {scenarios,exact,greedy,audit,explain,parseProblem,scheduleCSV} from '../src/solver.mjs';
 test('campus optimal and clean',()=>{const p=scenarios.campus,r=exact(p);assert.equal(r.status,'optimal');assert.equal(r.assignments.length,9);assert.equal(r.penalty,0);assert.deepEqual(audit(p,r.assignments),[])});
 test('greedy trap demonstrates global advantage',()=>{const p=scenarios.trap,g=greedy(p),e=exact(p);assert.equal(g.status,'incomplete');assert.equal(g.assignments.length,2);assert.equal(e.status,'optimal');assert.equal(e.penalty,1);assert.deepEqual(audit(p,e.assignments),[])});
 test('cohort clash proves infeasible',()=>{const p=scenarios.impossible,e=exact(p);assert.equal(e.status,'infeasible');assert.ok(explain(p,p.courses[1],greedy(p).assignments).some(([x])=>x==='Cohort overlap'))});
@@ -31,3 +31,13 @@ test('audit treats malformed and prototype-shaped unknown course IDs as invalid,
   assert.ok(audit(p,[a]).includes('Invalid placement'));
  }
 })
+
+test('complete audited schedules export chronologically and preserve solver status',()=>{
+ const p=structuredClone(scenarios.trap);p.courses[0].title='=2+2, section';
+ const result=exact(p),csv=scheduleCSV(p,result,'exact');
+ assert.ok(csv.includes(`"'=2+2, section"`));
+ assert.equal(csv.trim().split('\r\n').length,4);
+ assert.match(csv,/Monday,09:00,32,Yes,exact,optimal/);
+ assert.throws(()=>scheduleCSV(p,greedy(p),'greedy'),/complete/);
+ assert.throws(()=>scheduleCSV(p,{...result,assignments:[result.assignments[0],result.assignments[0],result.assignments[2]]},'exact'),/conflict-free/);
+});

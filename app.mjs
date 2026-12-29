@@ -1,4 +1,4 @@
-import {DAYS,TIMES,slotName,scenarios,audit,explain,parseProblem,validate} from './src/solver.mjs';
+import {DAYS,TIMES,slotName,scenarios,audit,explain,parseProblem,validate,scheduleCSV} from './src/solver.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 const options=(select,pairs,selected)=>{select.replaceChildren(...pairs.map(([v,t])=>{const o=el('option',t);o.value=v;return o}));if(selected!==undefined)select.value=selected};
@@ -14,7 +14,7 @@ function load(){
  $('rooms').replaceChildren(...draft.rooms.map(r=>{const l=el('label',r.label,'room-line'),n=el('input');n.type='number';n.min=1;n.max=999;n.value=r.capacity;n.setAttribute('aria-label',r.label+' capacity');n.addEventListener('input',()=>{r.capacity=Number(n.value);dirty()});l.append(n);return l}));
  editor();return run();
 }
-function dirty(){cancelImport();stopSearch();stale=true;$('dirty').textContent='Unapplied changes. Run both solvers.';$('export').disabled=true;if(results)draw()}
+function dirty(){cancelImport();stopSearch();stale=true;$('dirty').textContent='Unapplied changes. Run both solvers.';$('export').disabled=true;$('export-csv').disabled=true;if(results)draw()}
 function editor(){
  const c=draft.courses.find(x=>x.id===$('course').value),original=base.courses.find(x=>x.id===c.id);
  $('course-info').textContent=c.teacher+' · '+c.cohort+' · '+c.size+' seats. Preferred: '+c.preferred.map(slotName).join(', ');
@@ -26,7 +26,7 @@ function stopSearch(){
  $('cancel').hidden=true;$('solve').disabled=false
 }
 function run(){
- stopSearch();stale=true;$('export').disabled=true;
+ stopSearch();stale=true;$('export').disabled=true;$('export-csv').disabled=true;
  const snapshot=structuredClone(draft),budget=Number($('budget').value)
  try{validate(snapshot)}catch(e){$('dirty').textContent=e.message;if(results)draw();return Promise.resolve(false)}
  $('dirty').textContent='Solving in the background. You can cancel or edit constraints.'
@@ -54,6 +54,7 @@ $('cancel').addEventListener('click',()=>{stopSearch();stale=true;$('dirty').tex
 const statusText={optimal:'Optimal schedule',feasible:'Feasible schedule',incomplete:'Incomplete first-fit',infeasible:'Proven infeasible','budget-feasible':'Budget reached · feasible','budget-incomplete':'Budget reached · unknown'};
 function draw(){
  const result=results[mode],total=problem.courses.length,as=result.assignments,missing=problem.courses.filter(c=>!as.some(a=>a.course===c.id)),errors=audit(problem,as);
+ $('export-csv').disabled=stale||as.length!==total||errors.length>0;
  $('exact-tab').setAttribute('aria-pressed',String(mode==='exact'));$('greedy-tab').setAttribute('aria-pressed',String(mode==='greedy'));
  $('status').replaceChildren(el('b',statusText[result.status]),el('span',as.length+'/'+total+' placed'),el('span',errors.length?errors.length+' violations':'0 hard violations'),el('span',as.length===total?result.penalty+' preference miss'+(result.penalty===1?'':'es'):'Partial schedule, not a solution'));if(stale)$('status').prepend(el('strong','Previous result (draft not applied)','warning'));
  const cal=$('calendar');cal.replaceChildren(el('div','Time','day'),...DAYS.map(d=>el('div',d,'day')));
@@ -84,6 +85,11 @@ $('closed').addEventListener('change',()=>{draft.blocked=$('closed').value==='mu
 $('lock').addEventListener('change',()=>{const c=draft.courses.find(c=>c.id===$('course').value);c.allowed=$('lock').value===''?[...base.courses.find(x=>x.id===c.id).allowed]:[Number($('lock').value)];dirty()});
 $('solve').addEventListener('click',run);for(const m of ['exact','greedy'])$(m+'-tab').addEventListener('click',()=>{mode=m;draw()});
 $('export').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,exactNodeBudget:solvedBudget,problem,results},null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='timeweave-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+$('export-csv').addEventListener('click',()=>{
+ if(stale)return;
+ const csv=scheduleCSV(problem,results[mode],mode),url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+ const a=el('a');a.href=url;a.download='timeweave-'+mode+'-schedule.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
 $('import-file').addEventListener('change',async()=>{
  const file=$('import-file').files[0];if(!file)return;
  const epoch=++importEpoch;readingImport=true;$('import-file').value='';$('import-status').textContent='Reading problem...';
