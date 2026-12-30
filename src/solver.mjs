@@ -91,3 +91,25 @@ export function editClosures(blocked,action){
  if(next.has(slot))next.delete(slot);else next.add(slot);
  return [...next].sort((a,b)=>a-b);
 }
+
+/** Compare a pair of full timetables, each audited against its own constraints.
+ * Matching uses stable IDs, never display names or solver assignment order.
+ * The UI keeps comparisons inside one scenario; imported/reloaded problems reset it.
+ */
+export function compareTimetables(before, after) {
+ const full = ({problem, result}) => result && ['optimal', 'feasible', 'budget-feasible'].includes(result.status)
+   && result.assignments?.length === problem.courses.length && !audit(problem, result.assignments).length;
+ if (!full(before) || !full(after)) throw Error('Both timetables must be complete and conflict-free.');
+ const old = new Map(before.result.assignments.map(a => [a.course, a]));
+ const next = new Map(after.result.assignments.map(a => [a.course, a]));
+ if (old.size !== next.size || [...old.keys()].some(id => !next.has(id))) throw Error('Cannot compare different session sets.');
+ const place = (problem, a) => slotName(a.slot) + ' · ' + problem.rooms.find(r => r.id === a.room).label + ' [' + a.room + ']';
+ const changes = [];
+ for (const course of after.problem.courses) {
+   const a = old.get(course.id), b = next.get(course.id);
+   const time = a.slot !== b.slot, room = a.room !== b.room;
+   if (time || room) changes.push({id:course.id, title:course.title, kind:time && room ? 'Time and room' : time ? 'Time only' : 'Room only',
+     before:place(before.problem,a), after:place(after.problem,b)});
+ }
+ return {total:old.size, unchanged:old.size-changes.length, changes};
+}
