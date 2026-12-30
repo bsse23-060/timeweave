@@ -109,6 +109,50 @@ with sync_playwright() as p:
     mobile.goto(args.url)
     expect(mobile.locator('#status')).to_contain_text('Optimal schedule')
     assert mobile.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    # From the initial mobile screen, pin a complete result, rerun a closure, and
+    # verify every visible difference against independent before/after JSON snapshots.
+    def snapshot(page):
+        with page.expect_download() as out: page.locator('#export').click()
+        return json.loads(Path(out.value.path()).read_text())
+    old=snapshot(mobile); slots={a['course']:(a['slot'],a['room']) for a in old['results']['exact']['assignments']}
+    mobile.get_by_role('button',name='Pin current schedule').click()
+    expect(mobile.locator('#impact-summary')).to_contain_text('0 moved · 9 unchanged')
+    mobile.locator('#closed').select_option(str(next(iter(slots.values()))[0]))
+    expect(mobile.locator('#impact-download')).to_be_disabled()
+    expect(mobile.locator('#impact-changes li')).to_have_count(0)
+    mobile.locator('#solve').click()
+    expect(mobile.locator('#export')).to_be_enabled()
+    new=snapshot(mobile); updated={a['course']:(a['slot'],a['room']) for a in new['results']['exact']['assignments']}
+    changed={i for i in slots if slots[i]!=updated[i]}
+    assert changed
+    expect(mobile.locator('#impact-changes li')).to_have_count(len(changed))
+    with mobile.expect_download() as out: mobile.get_by_role('button',name='Download change list').click()
+    txt=Path(out.value.path()).read_text()
+    assert out.value.suggested_filename=='timeweave-changes.txt'
+    def place(assignment, problem):
+        slot,room=assignment
+        day=['Monday','Tuesday','Wednesday','Thursday','Friday'][slot//4]
+        time=['09:00','11:00','13:00','15:00'][slot%4]
+        return f"{day} {time} · {next(r['label'] for r in problem['rooms'] if r['id']==room)} [{room}]"
+    for course in old['problem']['courses']:
+        i=course['id']; label=f"{course['title']} [{i}]"
+        assert (label in txt)==(i in changed)
+        if i in changed:
+            assert f'{place(slots[i],old["problem"])} → {place(updated[i],new["problem"])}' in txt
+    mobile.locator('#budget').select_option('1')
+    mobile.locator('#solve').click()
+    expect(mobile.locator('#impact-summary')).to_contain_text('displayed result is incomplete')
+    expect(mobile.locator('#impact-download')).to_be_disabled()
+    mobile.locator('#greedy-tab').click()
+    expect(mobile.locator('#impact-summary')).to_contain_text('→ Greedy')
+    expect(mobile.locator('#impact-download')).to_be_enabled()
+    mobile.locator('#scenario').select_option('impossible')
+    expect(mobile.locator('#unpin')).to_be_disabled()
+    expect(mobile.locator('#impact-download')).to_be_disabled()
+    assert mobile.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    mobile.locator('#budget').select_option('50000')
+    mobile.locator('#scenario').select_option('campus')
+    expect(mobile.locator('#export')).to_be_enabled()
     if args.capture: mobile.screenshot(path='docs/mobile.png',full_page=True)
     assert not errors,errors
     assert not external,external

@@ -3,3 +3,8 @@
 .quickstart{background:white;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:-10px 0 16px;color:var(--muted);font-size:12px}.quickstart summary{cursor:pointer;color:var(--purple);font-weight:750}.quickstart ol{padding-left:22px;line-height:1.7}button:disabled{opacity:.5;cursor:not-allowed}
 
 .toggle{flex-wrap:wrap;gap:4px}.toggle button{white-space:nowrap}#export-csv:disabled{opacity:.5;cursor:not-allowed}
+
+.impact{border-top:1px solid var(--line);padding:18px 22px;background:#fbfaff}
+.impact h2{margin:4px 0;font-size:19px}.impact-actions{display:flex;gap:6px;flex-wrap:wrap}.impact-actions button{font-size:12px}
+#impact-summary,#impact-changes{font-size:12px;overflow-wrap:anywhere}#impact-changes{margin-bottom:0;padding-left:20px}
+#impact-changes li{padding:6px 0}#impact-changes span{display:block;margin-top:2px;color:var(--muted)}

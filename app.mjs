@@ -1,4 +1,4 @@
-import {DAYS,TIMES,slotName,scenarios,audit,explain,parseProblem,validate,scheduleCSV,editClosures} from './src/solver.mjs';
+import {DAYS,TIMES,slotName,scenarios,audit,explain,parseProblem,validate,scheduleCSV,editClosures,compareTimetables} from './src/solver.mjs';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 const options=(select,pairs,selected)=>{select.replaceChildren(...pairs.map(([v,t])=>{const o=el('option',t);o.value=v;return o}));if(selected!==undefined)select.value=selected};
@@ -7,6 +7,7 @@ let draft,problem,results,mode='exact',selected,base,custom,solvedBudget,stale=t
 const colors=[['#267a6b','#dff4e9'],['#976018','#fff0d4'],['#5c4bb2','#e9e3ff'],['#a34165','#fce3ed'],['#346eaa','#e1f0ff']];
 function cancelImport(){importEpoch++;if(readingImport){readingImport=false;$('import-status').textContent='Import cancelled because constraints changed.';}}
 function load(){
+ baseline=null;
  cancelImport();
  base=$('scenario').value==='custom'?custom:scenarios[$('scenario').value];draft=structuredClone(base);draft.blocked??=[];
  $('scenario-note').textContent=base.note;closureEditor();
@@ -69,6 +70,7 @@ function draw(){
  comp.replaceChildren(table,el('p','¹ One point per missed preferred slot; incomplete schedules are not comparable. ² Exact recursive states visited; checks count candidate compatibility tests.','muted'));
  if(missing.length)comp.append(el('p','Unplaced: '+missing.map(c=>c.title).join(', '),'warning muted'));
  inspect();
+ renderImpact();
 }
 function inspect(){
  const result=results[mode],c=problem.courses.find(x=>x.id===selected)||problem.courses[0],a=result.assignments.find(x=>x.course===c.id),box=$('inspection');selected=c.id;
@@ -82,6 +84,39 @@ function inspect(){
  box.append(el('p','Candidate rejection reasons against displayed assignments (counts can overlap):'));
  if(reasons.length)for(const [r,n] of reasons)box.append(el('span',r+' · '+n,'pill'));else box.append(el('span','No conflicts detected','pill'));
 }
+// Memory-only baseline: constraints may change, but course identity cannot.
+let baseline=null, report='';
+const methodLabel=m=>m==='exact'?'Exact':'Greedy';
+function renderImpact(){
+ const result=results?.[mode], complete=!stale && result && !audit(problem,result.assignments).length && result.assignments.length===problem.courses.length && ['optimal','feasible','budget-feasible'].includes(result.status);
+ const summary=$('impact-summary'), list=$('impact-changes');
+ $('pin').disabled=Boolean(baseline)||!complete;$('unpin').disabled=!baseline;$('impact-download').disabled=true;
+ list.replaceChildren();report='';
+ if(!baseline){summary.textContent=complete?'No baseline pinned. You can pin this '+methodLabel(mode)+' timetable.':'Pinning requires a current, complete, conflict-free timetable.';return}
+ const name=baseline.problem.name+' · '+methodLabel(baseline.method)+' ('+statusText[baseline.result.status]+')';
+ if(stale){summary.textContent='Baseline kept: '+name+'. Run the current draft to compare.';return}
+ if(!complete){summary.textContent='Baseline kept: '+name+'. No change list: the displayed result is incomplete.';return}
+ const difference=compareTimetables(baseline,{problem,result});
+ summary.textContent='Baseline: '+name+' → '+methodLabel(mode)+' ('+statusText[result.status]+'). '+difference.changes.length+' moved · '+difference.unchanged+' unchanged.';
+ const lines=difference.changes.map(c=>{
+   const title=c.title+' ['+c.id+'] · '+c.kind;
+   const li=el('li');li.append(el('strong',title),el('span',c.before+' → '+c.after));list.append(li);
+   return title+'\n  '+c.before+' → '+c.after;
+ });
+ report=[problem.name,summary.textContent,...lines,'Comparison of these two schedules only; the solver does not minimize moves.'].join('\n');
+ $('impact-download').disabled=false;
+}
+$('pin').addEventListener('click',()=>{
+ if(stale||baseline||$('pin').disabled)return;
+ baseline={problem:structuredClone(problem),result:structuredClone(results[mode]),method:mode};
+ renderImpact();$('unpin').focus();
+});
+$('unpin').addEventListener('click',()=>{baseline=null;renderImpact();if(!$('pin').disabled)$('pin').focus()});
+$('impact-download').addEventListener('click',()=>{
+ if(!report||stale)return;
+ const url=URL.createObjectURL(new Blob([report+'\n'],{type:'text/plain;charset=utf-8'})),a=el('a');
+ a.href=url;a.download='timeweave-changes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
 options($('scenario'),Object.entries(scenarios).map(([k,v])=>[k,v.name]),'campus');
 $('scenario').addEventListener('change',load);$('reset').addEventListener('click',load);
 $('course').addEventListener('change',editor);$('budget').addEventListener('change',dirty);
